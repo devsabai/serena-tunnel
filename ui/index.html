@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>Serena Tunnel</title>
+  <link rel="stylesheet" href="app.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="brand"><span class="brand-mark" aria-hidden="true">&gt;_</span><h1>Serena Tunnel</h1></div>
+    <nav class="header-actions" aria-label="Window controls">
+      <button id="settings-button" class="button quiet" type="button">Settings</button>
+      <button id="tray-button" class="button quiet" type="button">Minimize to tray</button>
+    </nav>
+  </header>
+
+  <main>
+    <section class="workspace" aria-label="Project and connection">
+      <div class="toolbar">
+        <div class="toolbar-group">
+          <label class="field project-selector">Project profile
+            <select id="project-profile"><option value="">Manual folder</option></select>
+          </label>
+          <button id="new-project" class="button" type="button">New project</button>
+          <button id="edit-project" class="button" type="button" disabled>Edit</button>
+        </div>
+        <div class="toolbar-group">
+          <button id="restart" class="button" type="button" disabled>Restart Serena</button>
+          <button id="stop" class="button danger" type="button" disabled>Stop</button>
+          <button id="connect" class="button primary" type="button" disabled>Connect</button>
+        </div>
+      </div>
+
+      <div class="project-row">
+        <label class="folder-field"><span>Project folder</span><input id="project-folder" type="text" spellcheck="false" autocomplete="off" placeholder="Select the folder Serena should open"></label>
+        <button id="browse-project" class="button" type="button">Browse</button>
+        <span id="access-mode" class="indicator">Read-only</span>
+      </div>
+    </section>
+
+    <section class="console" aria-label="Process output">
+      <div class="console-header">
+        <nav class="tabs" aria-label="Console streams" role="tablist">
+          <button id="tab-app" type="button" data-stream="app" role="tab" aria-controls="log" aria-selected="true">Activity Log</button>
+          <button id="tab-serena" type="button" data-stream="Serena" role="tab" aria-controls="log" aria-selected="false" tabindex="-1">Serena</button>
+          <button id="tab-tunnel" type="button" data-stream="Tunnel" role="tab" aria-controls="log" aria-selected="false" tabindex="-1">Tunnel</button>
+        </nav>
+        <button id="diagnostics" class="button quiet" type="button" disabled>Run diagnostics</button>
+      </div>
+      <div id="log" class="log" role="tabpanel" aria-labelledby="tab-app" tabindex="0"></div>
+    </section>
+
+    <footer class="statusbar">
+      <div class="connection-info" role="status">
+        <span class="status"><span class="dot" id="status-dot" aria-hidden="true"></span><strong id="connection-status">Stopped</strong></span>
+        <span id="runtime-state"></span>
+        <span id="active-project" hidden></span>
+        <span id="pending" class="pending" hidden>Restart to apply selected project</span>
+      </div>
+      <div class="language-info" role="status">
+        <strong>Language Server</strong>
+        <span id="language-status">Uses project configuration</span>
+      </div>
+    </footer>
+  </main>
+
+  <dialog id="settings" aria-labelledby="settings-title">
+    <form id="settings-form" class="dialog-content">
+      <h2 id="settings-title">Settings</h2>
+      <label class="field">Tunnel ID
+        <input id="tunnel-id" type="text" spellcheck="false" autocomplete="off">
+      </label>
+      <label class="field">Runtime API Key
+        <input id="api-key" type="password" autocomplete="off" spellcheck="false" aria-describedby="key-hint">
+      </label>
+      <p id="key-hint" class="hint">Leave blank to reuse the key saved in <code>data/runtime-keys</code>.</p>
+      <label class="check"><input id="allow-edits" type="checkbox"> Allow ChatGPT to edit project files</label>
+      <p class="hint" id="settings-locked" hidden>Stop the connection to edit tunnel settings.</p>
+      <div class="resource-links" aria-label="Open in your browser">
+        <button type="button" class="button quiet" data-help="tunnels">OpenAI Platform</button>
+        <button type="button" class="button quiet" data-help="keys">Create API key</button>
+        <button type="button" class="button quiet" data-help="plugins">ChatGPT Plugins</button>
+      </div>
+      <p id="settings-error" class="error" role="alert" hidden></p>
+      <div class="dialog-actions">
+        <button type="button" class="button" data-close="settings">Close</button>
+        <button id="save-settings" type="submit" class="button primary">Save settings</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="project-editor" aria-labelledby="editor-title">
+    <form id="project-form" class="dialog-content">
+      <h2 id="editor-title">New project</h2>
+      <label class="field">Project name
+        <input id="editor-name" type="text" required>
+      </label>
+      <div class="field-with-button">
+        <label class="field">Folder
+          <input id="editor-path" type="text" spellcheck="false" required>
+        </label>
+        <button id="editor-browse" type="button" class="button">Browse</button>
+      </div>
+      <label class="field">Language servers
+        <input id="editor-servers" type="text" spellcheck="false" aria-describedby="server-hint">
+      </label>
+      <p id="server-hint" class="hint">Use comma-separated IDs. An empty list uses the project’s Serena configuration. Selected IDs are applied to <code>project.local.yml</code> at startup.</p>
+      <div class="field-with-button">
+        <label class="field">Add a language server
+          <input id="server-picker" list="common-servers" placeholder="Search or enter a server ID" spellcheck="false" autocomplete="off">
+        </label>
+        <datalist id="common-servers">
+          <option value="python"><option value="python_ty"><option value="python_basedpyright">
+          <option value="typescript"><option value="csharp"><option value="go"><option value="rust">
+          <option value="java"><option value="kotlin"><option value="cpp"><option value="php"><option value="ruby">
+        </datalist>
+        <button id="add-server" type="button" class="button">Add</button>
+      </div>
+      <p id="project-error" class="error" role="alert" hidden></p>
+      <div class="dialog-actions">
+        <button type="button" class="button" data-close="project-editor">Cancel</button>
+        <button type="submit" class="button primary">Save project</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="setup" aria-labelledby="setup-title">
+    <form method="dialog" class="dialog-content">
+      <h2 id="setup-title">Set up portable components</h2>
+      <p>The app will prepare uv, Python 3.13, Serena, and tunnel-client in the <code>data</code> folder beside the executable. Downloads require an internet connection.</p>
+      <div class="dialog-actions">
+        <button type="submit" value="cancel" class="button">Cancel</button>
+        <button type="submit" value="continue" class="button primary">Continue</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="message" aria-labelledby="message-title">
+    <form method="dialog" class="dialog-content">
+      <h2 id="message-title"></h2>
+      <p id="message-text"></p>
+      <div class="dialog-actions"><button type="submit" class="button primary">OK</button></div>
+    </form>
+  </dialog>
+</body>
+</html>
