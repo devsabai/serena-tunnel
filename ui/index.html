@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; frame-src http://127.0.0.1:*; base-uri 'none'; form-action 'none'">
   <title>Serena Tunnel</title>
   <link rel="stylesheet" href="app.css">
   <script src="app.js" defer></script>
@@ -44,13 +44,32 @@
     <section class="console" aria-label="Process output">
       <div class="console-header">
         <nav class="tabs" aria-label="Console streams" role="tablist">
-          <button id="tab-app" type="button" data-stream="app" role="tab" aria-controls="log" aria-selected="true">Activity Log</button>
-          <button id="tab-serena" type="button" data-stream="Serena" role="tab" aria-controls="log" aria-selected="false" tabindex="-1">Serena</button>
-          <button id="tab-tunnel" type="button" data-stream="Tunnel" role="tab" aria-controls="log" aria-selected="false" tabindex="-1">Tunnel</button>
+          <button id="tab-app" type="button" data-stream="app" role="tab" aria-controls="console-content" aria-selected="true">Activity Log</button>
+          <button id="tab-serena" type="button" data-stream="Serena" role="tab" aria-controls="console-content" aria-selected="false" tabindex="-1">Serena</button>
+          <button id="tab-tunnel" type="button" data-stream="Tunnel" role="tab" aria-controls="console-content" aria-selected="false" tabindex="-1">Tunnel</button>
         </nav>
         <button id="diagnostics" class="button quiet" type="button" disabled>Run diagnostics</button>
       </div>
-      <div id="log" class="log" role="tabpanel" aria-labelledby="tab-app" tabindex="0"></div>
+      <div id="console-content" class="console-content" role="tabpanel" aria-labelledby="tab-app">
+        <div id="serena-controls" class="serena-controls" hidden>
+          <nav class="tabs" role="tablist" aria-label="Serena views">
+            <button id="serena-overview-tab" type="button" role="tab" aria-controls="serena-overview" aria-selected="true">Overview</button>
+            <button id="serena-logs-tab" type="button" role="tab" aria-controls="log" aria-selected="false" tabindex="-1">Process logs</button>
+          </nav>
+          <div class="toolbar-group">
+            <button id="reload-dashboard" type="button" class="button quiet" disabled>Reload</button>
+            <button id="open-dashboard" type="button" class="button quiet" disabled>Open in browser</button>
+          </div>
+        </div>
+        <div id="serena-overview" class="serena-overview" role="tabpanel" aria-labelledby="serena-overview-tab" hidden>
+          <div id="dashboard-empty" class="dashboard-empty" role="status">
+            <strong>Serena Dashboard</strong>
+            <p id="dashboard-message">Connect to a project to view Serena's live configuration, tools and activity.</p>
+          </div>
+          <iframe id="dashboard-frame" title="Serena Dashboard" sandbox="allow-scripts allow-same-origin allow-forms" referrerpolicy="no-referrer" hidden></iframe>
+        </div>
+        <div id="log" class="log" role="tabpanel" aria-labelledby="tab-app" tabindex="0"></div>
+      </div>
     </section>
 
     <footer class="statusbar">

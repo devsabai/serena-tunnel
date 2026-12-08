@@ -9,6 +9,8 @@ let profiles = new Map();
 let manualFolder = "";
 let editingProfile = "";
 let currentTab = tabs[0];
+let serenaView = "overview";
+let dashboardUrl = "";
 let cursor = 0;
 let revision = Date.now() * 1000;
 let keyEditRevision = -1;
@@ -85,6 +87,38 @@ function updateActionControls() {
   $("stop").disabled = !state?.running || state.stopping;
 }
 
+function updateDashboard() {
+  const candidate = state?.dashboard_url || "";
+  const valid = /^http:\/\/127\.0\.0\.1:[0-9]{1,5}\/dashboard\/index\.html$/.test(candidate);
+  const url = valid && state.running && !state.stopping ? candidate : "";
+  const active = currentTab.dataset.stream === "Serena";
+  const overview = active && serenaView === "overview";
+  $("serena-controls").hidden = !active;
+  $("serena-overview").hidden = !overview;
+  log.hidden = overview;
+  $("console-content").setAttribute("aria-labelledby", currentTab.id);
+  log.setAttribute("role", active ? "tabpanel" : "region");
+  log.setAttribute("aria-labelledby", active ? "serena-logs-tab" : currentTab.id);
+  for (const [id, view] of [["serena-overview-tab", "overview"], ["serena-logs-tab", "logs"]]) {
+    $(id).setAttribute("aria-selected", String(serenaView === view));
+    $(id).tabIndex = serenaView === view ? 0 : -1;
+  }
+  $("open-dashboard").disabled = !url;
+  $("reload-dashboard").disabled = !url || !overview;
+  $("dashboard-empty").hidden = Boolean(url);
+  $("dashboard-frame").hidden = !url;
+  $("dashboard-message").textContent = state?.running && !state?.stopping
+    ? "Waiting for Serena's dashboard. If it remains unavailable, check Process logs."
+    : "Connect to a project to view Serena's live configuration, tools and activity.";
+  const frame = $("dashboard-frame");
+  const visibleUrl = overview ? url : "";
+  if (dashboardUrl !== visibleUrl) {
+    dashboardUrl = visibleUrl;
+    if (dashboardUrl) frame.src = dashboardUrl;
+    else frame.removeAttribute("src");
+  }
+}
+
 function displayState() {
   $("connect").textContent = state.installed ? "Connect" : "Set up and connect";
   $("connection-status").textContent = state.status;
@@ -103,6 +137,7 @@ function displayState() {
   for (const id of ["tunnel-id", "api-key", "allow-edits", "save-settings"]) $(id).disabled = state.running;
   $("settings-locked").hidden = !state.running;
   updateActionControls();
+  updateDashboard();
 }
 
 function displayLogs(lines) {
@@ -165,7 +200,7 @@ function selectTab(tab) {
   currentTab = tab;
   cursor = 0;
   log.replaceChildren();
-  log.setAttribute("aria-labelledby", tab.id);
+  updateDashboard();
   for (const item of tabs) {
     item.setAttribute("aria-selected", String(item === tab));
     item.tabIndex = item === tab ? 0 : -1;
@@ -224,6 +259,28 @@ function connect(checkOnly) {
 }
 
 function bindControls() {
+  const selectSerenaView = (view) => {
+    serenaView = view;
+    updateDashboard();
+    if (view === "logs") log.scrollTop = log.scrollHeight;
+  };
+  $("serena-overview-tab").addEventListener("click", () => selectSerenaView("overview"));
+  $("serena-logs-tab").addEventListener("click", () => selectSerenaView("logs"));
+  for (const id of ["serena-overview-tab", "serena-logs-tab"]) {
+    $(id).addEventListener("keydown", (event) => {
+      if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+      event.preventDefault();
+      const view = event.key === "Home" ? "overview" : event.key === "End" ? "logs"
+        : serenaView === "overview" ? "logs" : "overview";
+      selectSerenaView(view);
+      $(view === "overview" ? "serena-overview-tab" : "serena-logs-tab").focus();
+    });
+  }
+  $("reload-dashboard").addEventListener("click", () => {
+    if (dashboardUrl) $("dashboard-frame").src = dashboardUrl;
+  });
+  $("open-dashboard").addEventListener("click", () =>
+    runAction("Open Serena dashboard", () => api.open_serena_dashboard()));
   for (const id of ["project-folder", "tunnel-id", "api-key", "allow-edits"]) {
     $(id).addEventListener("input", () => {
       if (id === "project-folder") manualFolder = $(id).value;

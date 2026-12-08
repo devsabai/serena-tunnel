@@ -139,7 +139,24 @@ input:disabled { opacity: .55; }
 .tabs button:hover { color: var(--text); background: var(--surface-strong); }
 .tabs button[aria-selected="true"] { background: #2a3958; color: #e1eaff; border-color: #48608a; }
 
+.console-content { display: flex; flex-direction: column; min-height: 0; }
+.serena-controls {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+.serena-overview { display: flex; flex: 1; min-height: 0; }
+.dashboard-empty { margin: auto; padding: 20px; text-align: center; color: var(--muted); }
+.dashboard-empty strong { color: var(--text); font-size: 16px; }
+.dashboard-empty p { max-width: 440px; margin: 8px 0 0; }
+#dashboard-frame { flex: 1; width: 100%; min-height: 0; border: 0; background: #fff; }
 .log {
+  flex: 1;
+  min-height: 0;
   overflow: auto;
   padding: 11px 14px;
   font: 12px/1.6 Consolas, "Cascadia Mono", monospace;

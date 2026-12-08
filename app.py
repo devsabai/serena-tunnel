@@ -38,6 +38,7 @@ class App:
         self._restart_ready = False
         self._status = "Stopped"
         self._language_status = ""
+        self._dashboard_url = ""
         self._active_project = ""
         self._active_selection = None
         self._revision = -1
@@ -53,7 +54,7 @@ class App:
         self._settings = Settings(profile.path if profile else self._settings.project,
                                   self._settings.tunnel_id, self._settings.allow_edits,
                                   profile.name if profile else "")
-        self._bridge = Bridge(home, self._log, self._set_status, self._report_languages)
+        self._bridge = Bridge(home, self._log, self._set_status, self._report_languages, self._report_dashboard)
         self._installed = self._bridge.installed()
         self._log("Ready to connect." if self._installed else "Portable runtime setup is available.")
 
@@ -77,6 +78,18 @@ class App:
                     self._language_status = f"{', '.join(servers)} (configured)"
                 else:
                     self._language_status = "No language servers configured for this project"
+
+    def _report_dashboard(self, url):
+        with self._lock:
+            if not url or (self._cancel and not self._cancel.is_set()):
+                self._dashboard_url = url
+
+    def open_serena_dashboard(self):
+        with self._lock:
+            url = self._dashboard_url
+            if not url or not self._cancel or self._cancel.is_set():
+                raise ValueError("Serena dashboard is not available.")
+        webbrowser.open(url)
 
     def _on_restart_ready(self, name):
         with self._lock:
@@ -117,6 +130,7 @@ class App:
                 "stopping": self._cancel is not None and self._cancel.is_set(),
                 "restart_ready": self._restart_ready, "status": self._status,
                 "active_project": self._active_project, "language_status": language_status,
+                "dashboard_url": self._dashboard_url,
                 "pending": self._restart_ready and self._selection() != self._active_selection,
                 "saved_key_revision": self._saved_key_revision,
                 "logs": [line for line in lines if line[0] > after],
@@ -213,6 +227,7 @@ class App:
                 self._restart = None
                 self._restart_ready = False
                 self._active_project = ""
+                self._dashboard_url = ""
                 self._status = result
                 self._installed = self._bridge.installed()
                 closing = self._closing
@@ -229,6 +244,7 @@ class App:
             self._active_selection = self._selection()
             self._restart_ready = False
             self._status = "Restarting Serena..."
+            self._dashboard_url = ""
             self._language_status = "Detecting language servers..."
             self._restart.put((settings, self._active_selection[1]))
             return True
@@ -238,6 +254,7 @@ class App:
             if self._cancel is not None:
                 self._cancel.set()
                 self._status = "Stopping..."
+                self._dashboard_url = ""
                 self._restart_ready = False
 
     def open_help(self, page):

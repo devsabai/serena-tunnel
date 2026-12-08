@@ -16,7 +16,7 @@ import socket
 import subprocess
 import sys
 import tempfile
-from threading import Thread
+from threading import Event, Thread
 import time
 from urllib.parse import urlsplit
 from urllib.error import URLError
@@ -36,6 +36,7 @@ TUNNEL_ID = re.compile(r"tunnel_(?:[a-z0-9]{4}_)?[a-z0-9]{32}\Z")
 TERMINAL_ESCAPE = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
 EXCLUDED_ENV = {"CONTROL_PLANE_API_KEY", "OPENAI_API_KEY", "OPENAI_ADMIN_KEY",
                 "VIRTUAL_ENV", "CONDA_PREFIX", "CONDA_DEFAULT_ENV", "__PYVENV_LAUNCHER__"}
+DASHBOARD_URL = re.compile(r"PORTABLE_SERENA_DASHBOARD=(http://127\.0\.0\.1:(\d{1,5})/dashboard/index\.html)\Z")
 TUNNEL_ENV_PREFIXES = ("CONTROL_PLANE_", "TUNNEL_CLIENT_", "MCP_", "HEALTH_",
                        "HARPOON_", "LOG_", "CLOUDFLARED_")
 READ_TOOLS = ["initial_instructions", "get_current_config", "list_dir", "find_file", "read_file",
@@ -105,6 +106,39 @@ entry = distribution('serena-agent').entry_points.select(group='console_scripts'
 cli = next(iter(entry)).load()
 if sys.argv[1:2] == ['start-mcp-server']:
     from click import Context
+    from serena.mcp import SerenaMCPFactory
+
+    # Keep the dashboard local and embedded; never change the saved global config.
+    # Use the agent created by this MCP factory, not a scan of dashboard ports.
+    create_agent = getattr(SerenaMCPFactory, '_create_serena_agent', None)
+    if callable(create_agent):
+        def portable_agent(self, serena_config, *args, **kwargs):
+            fields = ('web_dashboard_listen_address', 'web_dashboard_trusted_hosts',
+                      'web_dashboard_interface', 'web_dashboard_open_on_launch')
+            if all(hasattr(serena_config, field) for field in fields):
+                serena_config.web_dashboard_listen_address = '127.0.0.1'
+                serena_config.web_dashboard_trusted_hosts = ['127.0.0.1', 'localhost']
+                serena_config.web_dashboard_interface = 'browser'
+                serena_config.web_dashboard_open_on_launch = False
+            else:
+                serena_config.web_dashboard = False
+                print('Serena dashboard integration is not supported by this configuration.', flush=True)
+            agent = create_agent(self, serena_config, *args, **kwargs)
+            get_url = getattr(agent, 'get_dashboard_url', None)
+            if callable(get_url):
+                try:
+                    url = get_url()
+                    if url:
+                        print('PORTABLE_SERENA_DASHBOARD=' + url, flush=True)
+                except Exception:
+                    print('Could not obtain the Serena dashboard URL.', flush=True)
+            return agent
+        SerenaMCPFactory._create_serena_agent = portable_agent
+    else:
+        # Unknown upstream factory: fail closed for the optional dashboard.
+        index = sys.argv.index('--enable-web-dashboard')
+        sys.argv[index + 1] = 'false'
+        print('Serena dashboard integration is not supported by this version.', flush=True)
 
     command = cli.get_command(Context(cli), 'start-mcp-server')
     # Serena 1.x already uses the tools interface and does not accept the switch.
@@ -460,7 +494,7 @@ def serena_ready(port, on_language_servers=None):
 
 
 class Bridge:
-    def __init__(self, home, log, status, on_language_servers=None):
+    def __init__(self, home, log, status, on_language_servers=None, on_dashboard=None):
         self.home = home.resolve()
         self.bin = self.home / "bin"
         self.uv = self.bin / "uv.exe"
@@ -471,6 +505,7 @@ class Bridge:
         self.log = log
         self.status = status
         self.on_language_servers = on_language_servers
+        self.on_dashboard = on_dashboard
 
     def installed(self):
         return self.python_executable() is not None
@@ -660,15 +695,36 @@ class Bridge:
         if profile and profile.language_servers:
             arguments.extend(["--portable-project", json.dumps(asdict(profile))])
         arguments.extend(["start-mcp-server", "--transport", "streamable-http", "--host", "127.0.0.1", "--port", str(port),
-                          "--project", Path(settings.project).resolve(), "--context", context, "--enable-web-dashboard", "false",
+                          "--project", Path(settings.project).resolve(), "--context", context, "--enable-web-dashboard", "true",
                           "--enable-gui-log-window", "false", "--open-web-dashboard", "false"])
+        dashboard = []
+        dashboard_reported = Event()
+
+        def capture_output(line, source="Serena"):
+            match = DASHBOARD_URL.fullmatch(line)
+            if match and 0 < int(match[2]) <= 65535:
+                dashboard[:] = [match[1]]
+                dashboard_reported.set()
+            else:
+                self.log(line, source)
+
+        if self.on_dashboard:
+            self.on_dashboard("")
         with ProcessJob() as job:
-            serena = start_process(job, arguments, self.home, portable_environment(self.home, python), "Serena", self.log)
+            serena = start_process(job, arguments, self.home, portable_environment(self.home, python), "Serena", capture_output)
             try:
                 self.wait_for_serena(serena[0], port, cancel)
                 self.log("Serena MCP is responding locally.")
+                if self.on_dashboard:
+                    # The child prints the URL before the MCP server starts; allow its
+                    # output reader to catch up after the MCP readiness check.
+                    dashboard_reported.wait(1)
+                    if dashboard and not cancel.is_set():
+                        self.on_dashboard(dashboard[0])
                 yield serena[0]
             finally:
+                if self.on_dashboard:
+                    self.on_dashboard("")
                 close_processes(job, [serena])
 
     def wait_for_serena(self, process, port, cancel):
